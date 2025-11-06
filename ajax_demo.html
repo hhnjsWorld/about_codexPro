@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Ajax 执行原理演示</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        margin: 2rem;
+        line-height: 1.6;
+      }
+      pre {
+        background: #f5f5f5;
+        padding: 1rem;
+        overflow: auto;
+      }
+      code {
+        font-family: "Fira Code", "Source Code Pro", monospace;
+      }
+      .log {
+        border: 1px solid #ccc;
+        padding: 0.5rem;
+        min-height: 4rem;
+        background: #fafafa;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Ajax 执行原理演示</h1>
+    <p>
+      下面的示例展示了浏览器如何通过 JavaScript 使用 <code>XMLHttpRequest</code>
+      对象发起异步请求、监听状态变化、处理响应数据，以及如何通过
+      <code>fetch</code> API 以 Promise 方式实现同样的逻辑。
+    </p>
+
+    <section>
+      <h2>关键步骤</h2>
+      <ol>
+        <li>创建请求对象。</li>
+        <li>调用 <code>open</code> 指定请求方法、地址以及是否异步。</li>
+        <li>注册事件监听，例如 <code>readystatechange</code>。</li>
+        <li>可选：设置请求头、发送请求体。</li>
+        <li>在回调中根据 <code>readyState</code> 和 <code>status</code> 处理响应。</li>
+        <li>更新页面 (DOM) 或把数据交给业务逻辑。</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>XMLHttpRequest 示例</h2>
+      <p>
+        点击按钮后我们向公共 API 发起请求，并通过状态日志展示整个生命周期。
+      </p>
+      <button id="xhr-btn">使用 XMLHttpRequest 请求数据</button>
+      <div id="xhr-log" class="log"></div>
+      <pre><code id="xhr-code"></code></pre>
+    </section>
+
+    <section>
+      <h2>Fetch 示例</h2>
+      <p>
+        <code>fetch</code> 是对 Ajax 的现代封装，它依旧依赖浏览器内部的 HTTP
+        请求机制，只是换成了 Promise/async 的写法。
+      </p>
+      <button id="fetch-btn">使用 fetch 请求数据</button>
+      <div id="fetch-log" class="log"></div>
+      <pre><code id="fetch-code"></code></pre>
+    </section>
+
+    <script>
+      const xhrSource = `const xhr = new XMLHttpRequest();
+xhr.open('GET', 'https://jsonplaceholder.typicode.com/posts/1', true);
+xhr.onreadystatechange = function () {
+  console.log('readyState:', xhr.readyState, 'status:', xhr.status);
+  if (xhr.readyState === XMLHttpRequest.DONE) {
+    if (xhr.status >= 200 && xhr.status < 300) {
+      const data = JSON.parse(xhr.responseText);
+      renderToPage(data);
+    } else {
+      handleError(xhr.statusText);
+    }
+  }
+};
+xhr.send();`;
+      document.getElementById("xhr-code").textContent = xhrSource;
+
+      const fetchSource = `fetch('https://jsonplaceholder.typicode.com/posts/1')
+  .then((response) => {
+    if (!response.ok) throw new Error(response.statusText);
+    return response.json();
+  })
+  .then((data) => renderToPage(data))
+  .catch((error) => handleError(error));`;
+      document.getElementById("fetch-code").textContent = fetchSource;
+
+      function appendLog(target, message) {
+        const time = new Date().toLocaleTimeString();
+        target.innerHTML += `<div>[${time}] ${message}</div>`;
+      }
+
+      document.getElementById("xhr-btn").addEventListener("click", () => {
+        const log = document.getElementById("xhr-log");
+        log.innerHTML = "";
+
+        const xhr = new XMLHttpRequest();
+        appendLog(log, "1. 创建 XMLHttpRequest 实例");
+
+        xhr.onreadystatechange = () => {
+          appendLog(
+            log,
+            `readyState=${xhr.readyState}, status=${xhr.status || "-"}`
+          );
+          if (xhr.readyState === XMLHttpRequest.DONE) {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              appendLog(log, "5. 请求成功，解析响应并更新 UI");
+              const data = JSON.parse(xhr.responseText);
+              appendLog(log, `响应标题: ${data.title}`);
+            } else {
+              appendLog(log, `请求失败: ${xhr.status} ${xhr.statusText}`);
+            }
+          }
+        };
+
+        xhr.open("GET", "https://jsonplaceholder.typicode.com/posts/1", true);
+        appendLog(log, "2. open 配置 GET 请求并设置为异步");
+
+        xhr.setRequestHeader("Accept", "application/json");
+        appendLog(log, "3. 设置请求头");
+
+        appendLog(log, "4. send 发送请求");
+        xhr.send();
+      });
+
+      document.getElementById("fetch-btn").addEventListener("click", async () => {
+        const log = document.getElementById("fetch-log");
+        log.innerHTML = "";
+        appendLog(log, "fetch 调用返回 Promise，等待响应...");
+        try {
+          const response = await fetch(
+            "https://jsonplaceholder.typicode.com/posts/1",
+            {
+              headers: { Accept: "application/json" },
+            }
+          );
+          appendLog(log, `收到响应，HTTP 状态码: ${response.status}`);
+          if (!response.ok) throw new Error(response.statusText);
+          const data = await response.json();
+          appendLog(log, `解析 JSON 成功，标题: ${data.title}`);
+        } catch (error) {
+          appendLog(log, `请求失败: ${error.message}`);
+        }
+      });
+    </script>
+  </body>
+</html>
